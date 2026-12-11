@@ -26,6 +26,11 @@ on:
 permissions:
   contents: write
 
+# El código vive en bot/, así que todos los pasos corren ahí.
+defaults:
+  run:
+    working-directory: bot
+
 jobs:
   preparar:
     runs-on: ubuntu-latest
@@ -87,9 +92,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: partes-${{ matrix.motor }}
+          # Las rutas de artefacto son relativas a la raíz del repo
           path: |
-            Resultados/*.xlsx
-            Resultados/*.txt
+            bot/Resultados/*.xlsx
+            bot/Resultados/*.txt
           if-no-files-found: warn
           retention-days: 30
 
@@ -99,7 +105,7 @@ jobs:
         run: |
           git config user.name "bot-partes"
           git config user.email "bot@partes.local"
-          git add Resultados/ || true
+          git add bot/Resultados/ || true
           git commit -m "resultado ${{ matrix.motor }}" || echo "sin cambios"
           git pull --rebase --autostash || true
           git push || echo "sin permiso de push"
