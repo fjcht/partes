@@ -1,0 +1,105 @@
+name: Partes CHERY
+
+# Corre la etapa completa 2003-2016 partida por motor.
+# Cada motor son 18 sistemas (~2 h), así que entra holgado en el límite de 6 h
+# por job de GitHub Actions. Los 14 motores corren en paralelo.
+#
+# Se puede lanzar a mano o por horario. Los resultados quedan como artefacto
+# descargable y, si hay permiso de escritura, se commitean a Resultados/.
+
+on:
+  workflow_dispatch:
+    inputs:
+      desde:
+        description: "Primer año"
+        default: "2003"
+      hasta:
+        description: "Último año"
+        default: "2016"
+      motor:
+        description: "Un motor concreto (vacío = todos)"
+        default: ""
+  schedule:
+    # Todos los lunes a las 03:00 UTC
+    - cron: "0 3 * * 1"
+
+permissions:
+  contents: write
+
+jobs:
+  preparar:
+    runs-on: ubuntu-latest
+    outputs:
+      motores: ${{ steps.lista.outputs.motores }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: lista
+        name: Lista de motores
+        run: |
+          if [ -n "${{ inputs.motor }}" ]; then
+            echo "motores=[\"${{ inputs.motor }}\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo 'motores=["SQR371","SQR372","SQR472","SQR473","SQR475","SQR477","SQR480","SQR481","SQR484","E4G16","SQRE4T15","F4J15","F4J16","F4J20"]' >> "$GITHUB_OUTPUT"
+          fi
+
+  partes:
+    needs: preparar
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 14
+      matrix:
+        motor: ${{ fromJSON(needs.preparar.outputs.motores) }}
+    name: ${{ matrix.motor }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Tesseract (ojos)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
+
+      - name: Dependencias
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
+
+      - name: Correr etapa
+        env:
+          BOT_HEADLESS: "1"
+        run: |
+          python auto.py \
+            --marca CHERY \
+            --todo \
+            --motor "${{ matrix.motor }}" \
+            --desde "${{ inputs.desde || '2003' }}" \
+            --hasta "${{ inputs.hasta || '2016' }}" \
+            --excel "Resultados/AUTO_CHERY_${{ matrix.motor }}.xlsx"
+
+      - name: Guardar resultado
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: partes-${{ matrix.motor }}
+          path: |
+            Resultados/*.xlsx
+            Resultados/*.txt
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Commit del resultado
+        if: always()
+        continue-on-error: true
+        run: |
+          git config user.name "bot-partes"
+          git config user.email "bot@partes.local"
+          git add Resultados/ || true
+          git commit -m "resultado ${{ matrix.motor }}" || echo "sin cambios"
+          git pull --rebase --autostash || true
+          git push || echo "sin permiso de push"

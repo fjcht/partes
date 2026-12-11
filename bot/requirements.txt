@@ -1,0 +1,12 @@
+# Dependencias del bot de partes (funciona en Windows y en Linux)
+playwright>=1.40
+openpyxl>=3.1
+pillow>=10.0
+
+# OCR nativo de Windows. En Linux no se instala: se usa tesseract del sistema.
+winrt-Windows.Media.Ocr>=2.0 ; sys_platform == "win32"
+winrt-Windows.Globalization>=2.0 ; sys_platform == "win32"
+winrt-Windows.Storage>=2.0 ; sys_platform == "win32"
+winrt-Windows.Graphics.Imaging>=2.0 ; sys_platform == "win32"
+winrt-Windows.Foundation>=2.0 ; sys_platform == "win32"
+winrt-Windows.Foundation.Collections>=2.0 ; sys_platform == "win32"

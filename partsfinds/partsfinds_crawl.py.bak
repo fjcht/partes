@@ -1,0 +1,203 @@
+# partsfinds_crawl.py
+"""
+Runner / CLI for crawling PartsFinds.
+
+Updated:
+- Removed the --limit option (runs until all seeded links are processed).
+- Skips writing rows for blocked/failed items and query-only URLs (?add-to-cart...).
+- Keeps progress & cache behavior.
+- Use PARTSFINDS_COOKIES env var to inject browser cookies if available.
+"""
+import argparse
+import csv
+import json
+import logging
+import os
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from getpass import getpass
+from typing import List, Dict, Any, Optional
+from urllib.parse import urljoin
+
+# dependency check (requests, bs4, lxml must be installed)
+def check_dependencies():
+    missing = []
+    try:
+        import requests  # noqa: F401
+    except Exception:
+        missing.append("requests")
+    try:
+        import bs4  # noqa: F401
+    except Exception:
+        missing.append("beautifulsoup4")
+    try:
+        import lxml  # noqa: F401
+    except Exception:
+        missing.append("lxml")
+    if missing:
+        print("Missing dependencies:", ", ".join(missing))
+        print("Install them with: pip install " + " ".join(missing))
+        sys.exit(1)
+
+check_dependencies()
+
+from partsfinds_client import PartsFindsClient, CACHE_FILENAME, PROGRESS_FILENAME, dump_debug_response  # type: ignore
+
+LOG = logging.getLogger("partsfinds_crawl")
+LOG.setLevel(logging.INFO)
+ch = logging.StreamHandler(sys.stdout)
+ch.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+LOG.addHandler(ch)
+
+
+def load_progress(filename: str = PROGRESS_FILENAME) -> Dict[str, Any]:
+    try:
+        with open(filename, "r", encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception:
+        # structure: {"pending": [], "processing": [], "done": []}
+        return {"pending": [], "processing": [], "done": []}
+
+
+def save_progress(progress: Dict[str, Any], filename: str = PROGRESS_FILENAME):
+    with open(filename, "w", encoding="utf-8") as fh:
+        json.dump(progress, fh, ensure_ascii=False, indent=2)
+
+
+def read_proxies_file(path: str) -> List[str]:
+    lines = []
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            for l in fh:
+                s = l.strip()
+                if s:
+                    lines.append(s)
+    except Exception:
+        LOG.warning("Could not read proxies file: %s", path)
+    return lines
+
+
+def make_requests_proxy_dict(proxy_line: str) -> Dict[str, str]:
+    if "@" in proxy_line:
+        creds, host = proxy_line.split("@", 1)
+        proxy = f"http://{creds}@{host}"
+    else:
+        proxy = f"http://{proxy_line}"
+    return {"http": proxy, "https": proxy}
+
+
+def write_csv_row(output_dir: str, manufacturer: str, row: Dict[str, Any]):
+    os.makedirs(output_dir, exist_ok=True)
+    manufacturer_safe = (manufacturer or "UNKNOWN").replace(" ", "_").upper()
+    filename = os.path.join(output_dir, f"partsfinds_{manufacturer_safe}_.csv")
+    file_exists = os.path.exists(filename)
+    columns = [
+        "part_number_input", "normalized_part_number", "partsfinds_title", "partsfinds_url",
+        "replace_part_numbers", "manufacturer", "model", "year_from", "year_to", "fitment_confidence",
+        "fetched_at", "raw_compatibility_text", "part_type", "notes"
+    ]
+    with open(filename, "a", newline="", encoding="utf-8") as fh:
+        writer = csv.DictWriter(fh, fieldnames=columns)
+        if not file_exists:
+            writer.writeheader()
+        row_out = {}
+        for c in columns:
+            v = row.get(c)
+            if isinstance(v, (list, dict)):
+                row_out[c] = json.dumps(v, ensure_ascii=False)
+            else:
+                row_out[c] = "" if v is None else v
+        writer.writerow(row_out)
+
+
+def worker_fetch_parse(url: str, client: PartsFindsClient, retries: int, delay: float, proxies_cycle: Optional[List[str]] = None) -> Dict[str, Any]:
+    attempt = 0
+    last_exc = None
+    while attempt <= retries:
+        try:
+            kwargs = {}
+            if proxies_cycle:
+                proxy_line = proxies_cycle[attempt % len(proxies_cycle)]
+                kwargs["proxies"] = make_requests_proxy_dict(proxy_line)
+            try:
+                r = client._get(url, **kwargs)
+            except Exception:
+                r = client.session.get(url, timeout=30, **kwargs)
+
+            if not hasattr(r, "status_code"):
+                raise Exception("Invalid response object")
+
+            if r.status_code != 200:
+                LOG.warning("Non-200 status %s for %s", r.status_code, url)
+                try:
+                    dump_debug_response(url.replace("/", "_"), r)
+                except Exception:
+                    LOG.debug("Could not dump debug response for %s", url)
+                if r.status_code in (403, 429):
+                    return {"url": url, "notes": ["blocked"], "blocked": True}
+                last_exc = Exception(f"status {r.status_code}")
+            else:
+                body = r.text.lower()
+                if "captcha" in body or "verify" in body or "please enable javascript" in body or "cf-chl-bypass" in body:
+                    LOG.warning("Blocked/challenge detected for %s (heuristic).", url)
+                    try:
+                        dump_debug_response(url.replace("/", "_"), r)
+                    except Exception:
+                        pass
+                    return {"url": url, "notes": ["blocked"], "blocked": True}
+                parsed = client.parse_product_page(r.text, url)
+                parsed["url"] = url
+                return parsed
+        except Exception as e:
+            last_exc = e
+            LOG.debug("Worker fetch error: %s (attempt %s)", e, attempt)
+        attempt += 1
+        backoff = (2  (attempt - 1))
+        time.sleep(backoff * elay)
+    LOG.error("Failed to fetch %s after %s attempts: %s", url, retries, last_exc)
+    return {"url": url, "notes": ["failed"], "failed": True}
+
+
+def gather_product_links_from_brand(client: PartsFindsClient, brand: str) -> List[str]:
+    links = []
+    page = 1
+    while True:
+        _, soup = client.search_brand_page(brand=brand, page=page)
+        page_links = client._extract_product_links_from_listing(soup)
+        normalized = []
+        for href in page_links:
+            if not href:
+                continue
+            # skip query-only links early
+            if isinstance(href, str) and href.strip().startswith("?"):
+                continue
+            full = href if href.startswith("http") else urljoin(client.BASE, href)
+            if "add-to-cart" in str(full).lower():
+                continue
+            normalized.append(full)
+        if not normalized:
+            break
+        links.extend(normalized)
+        LOG.info("Found %s product links on page %s for brand %s", len(normalized), page, brand)
+        # detect next page conservatively
+        if not soup.select_one("a.next, .pagination a.next, li-next, .page-numbers .next"):
+            if len(normalized) < 10:
+                break
+        page += 1
+        time.sleep(0.5)
+    return links
+
+
+def main():
+    parser = argparse.ArgumentParser(description="PartsFinds crawler")
+    parser.add_argument("--login-user", help="PartsFinds username (optional; will prompt if not set)")
+    parser.add_argument("--login-pass", help="PartsFinds password (avoid putting in CLI; will prompt if not set)", default=None)
+    parser.add_argument("--output-dir", default="./partsfinds_output")
+    parser.add_argument("--concurrency", type=int, default=2)
+    parser.add_argument("--delay", type=float, default=0.5, help="delay per worker base in seconds")
+    parser.add_argument("--retries", type=int, default=3)
+    parser.add_argument("--proxies-file", help="Optional proxies file (one per line host:port or user:pass@host:port)")
+    parser.add_argument("--start-brand", default="chery")
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argu

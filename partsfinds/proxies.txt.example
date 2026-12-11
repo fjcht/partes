@@ -1,0 +1,8 @@
+# proxies.txt.example
+# One proxy per line. Support formats:
+# host:port
+# user:pass@host:port
+
+# Example:
+1.2.3.4:3128
+user:password@5.6.7.8:8080

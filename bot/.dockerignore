@@ -1,0 +1,7 @@
+datos/chrome_perfil
+datos/*.log
+datos/*.json
+__pycache__
+*.pyc
+Resultados
+.git
