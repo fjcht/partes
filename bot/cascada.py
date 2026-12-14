@@ -371,26 +371,35 @@ def corroborar_tiendas(numero: str, pieza: str = "") -> list[str]:
 
     Los buscadores (Google, Bing, DuckDuckGo, Qwant) bloquean esta IP con 403,
     pero las tiendas responden. Se consulta el buscador de cada tienda y se
-    descarta cuando la propia página dice «0 resultados».
+    descarta cuando la propia página dice que no hay resultados.
+
+    Solo se incluyen tiendas verificadas con un número real y uno falso: la
+    real debe aparecer y la falsa no. MercadoLibre pide login, Alibaba mete
+    captcha, las WooCommerce venezolanas no devuelven resultados por HTTP y
+    Falabella hace coincidencia difusa («mostrando resultados para 4pk780»),
+    así que ninguna de esas sirve para corroborar.
     """
     import urllib.parse
 
     import web as capa_web
 
     tiendas = {
-        "autopartsjr": "https://autopartsjr.com.ve/buscar?search_query=",
-        "megarepuestos": "https://megarepuestosing.com/buscar?search_query=",
+        "autopartsjr": "https://autopartsjr.com.ve/buscar?search_query={}",
+        "megarepuestos": "https://megarepuestosing.com/buscar?search_query={}",
     }
+    sin_resultado = ("0 resultados", "no se han encontrado", "no se encontr",
+                     "sin resultados", "no products were found",
+                     "no encontramos")
     encontradas: list[str] = []
-    for nombre, base in tiendas.items():
-        url = base + urllib.parse.quote(numero)
+    for nombre, plantilla in tiendas.items():
+        url = plantilla.format(urllib.parse.quote(numero))
         try:
             html = capa_web._pedir(url, timeout=25)
         except Exception:
             continue
         texto = capa_web._texto_plano(html)
         bajo = texto.lower()
-        if "0 resultados" in bajo or "no se han encontrado" in bajo:
+        if any(m in bajo for m in sin_resultado):
             continue
         if numero.upper().replace("-", "") not in texto.upper().replace("-", ""):
             continue
