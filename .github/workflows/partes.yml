@@ -19,6 +19,9 @@ on:
       motor:
         description: "Un motor concreto (vacío = todos)"
         default: ""
+      corroborar:
+        description: "Confirmar números en tiendas (true/false)"
+        default: "true"
   schedule:
     # Todos los lunes a las 03:00 UTC
     - cron: "0 3 * * 1"
@@ -79,12 +82,17 @@ jobs:
         env:
           BOT_HEADLESS: "1"
         run: |
+          EXTRA=""
+          if [ "${{ inputs.corroborar || 'true' }}" = "false" ]; then
+            EXTRA="--sin-corroborar"
+          fi
           python auto.py \
             --marca CHERY \
             --todo \
             --motor "${{ matrix.motor }}" \
             --desde "${{ inputs.desde || '2003' }}" \
             --hasta "${{ inputs.hasta || '2016' }}" \
+            $EXTRA \
             --excel "Resultados/AUTO_CHERY_${{ matrix.motor }}.xlsx"
 
       - name: Guardar resultado

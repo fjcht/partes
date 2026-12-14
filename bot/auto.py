@@ -68,7 +68,8 @@ def correr_sistema(marca: str, modelo: str | None, anio: int | None,
                    usar_ojos: bool = True, perfil: str | None = "auto",
                    visible: bool = False, espera: int = 180,
                    minimo_sitios: int = 1, log=None,
-                   anios_txt: str = "", chinas: bool = False
+                   anios_txt: str = "", chinas: bool = False,
+                   corroborar: bool = True
                    ) -> tuple[list[cascada.Fila], Resumen]:
     """Corre la cascada completa para un sistema."""
     inicio = time.time()
@@ -83,7 +84,7 @@ def correr_sistema(marca: str, modelo: str | None, anio: int | None,
             marca, modelo, anio, sistema, motor,
             usar_web=usar_web, perfil=perfil, visible=visible,
             espera=espera, progreso=progreso,
-            corroborar_web=usar_web, minimo_sitios=minimo_sitios,
+            corroborar_web=corroborar, minimo_sitios=minimo_sitios,
             chinas=chinas)
     except Exception as exc:
         if log:
@@ -298,6 +299,8 @@ def main() -> int:
                     help="año de corte entre etapas (por defecto 2016)")
     ap.add_argument("--sin-web", action="store_true")
     ap.add_argument("--sin-ojos", action="store_true")
+    ap.add_argument("--sin-corroborar", action="store_true",
+                    help="no confirmar los números en tiendas ni buscadores")
     ap.add_argument("--perfil", default="auto")
     ap.add_argument("--visible", action="store_true")
     ap.add_argument("--espera", type=int, default=180)
@@ -351,6 +354,7 @@ def main() -> int:
                     espera=args.espera,
             minimo_sitios=args.minimo_sitios,
             anios_txt=etiqueta, chinas=args.chinas,
+            corroborar=not args.sin_corroborar,
             log=lambda m: print(m, flush=True))
                 resultados[f"{motor} · {sistema}"] = filas
                 resumenes.append(r)
