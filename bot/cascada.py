@@ -398,10 +398,83 @@ def corroborar_tiendas(numero: str, pieza: str = "") -> list[str]:
     return encontradas
 
 
+def corroborar_chinas(numeros: list[str], visible: bool = False,
+                      perfil: str | None = None, limite: int = 6,
+                      progreso=None) -> dict[str, list[str]]:
+    """Confirma números en tiendas chinas, con una sola sesión de navegador.
+
+    Alibaba y Amayama pintan los resultados por JavaScript, así que no basta
+    con pedir el HTML: hay que abrir el navegador. Se hace una sola vez y se
+    recorren todos los números dentro de esa sesión.
+
+    Devuelve {numero: [tiendas donde aparece]}.
+    """
+    import google as motor_google
+
+    salida: dict[str, list[str]] = {}
+    if not numeros:
+        return salida
+
+    tiendas = {
+        "alibaba": "https://www.alibaba.com/trade/search?SearchText={}",
+        "amayama": "https://www.amayama.com/en/search?q={}",
+    }
+
+    try:
+        with motor_google.Google(perfil=perfil, visible=visible) as g:
+            g._abrir()
+            page = g._page
+            for i, numero in enumerate(numeros, 1):
+                if progreso:
+                    progreso("chinas", i, len(numeros), numero)
+                encontradas: list[str] = []
+                for nombre, plantilla in tiendas.items():
+                    url = plantilla.format(numero)
+                    try:
+                        page.goto(url, wait_until="domcontentloaded",
+                                  timeout=45000)
+                        page.wait_for_timeout(3000)
+                        texto = page.inner_text("body")
+                    except Exception:
+                        continue
+                    # Alibaba mete un captcha de slider tras varias consultas.
+                    # Cuando aparece, se abandona esa tienda en vez de insistir.
+                    if ("slide to verify" in texto.lower()
+                            or "drag the slider" in texto.lower()):
+                        continue
+                    if "product not found" in texto.lower():
+                        continue
+                    # El número aparece en el eco de la consulta, así que se
+                    # exige que salga además en un título de producto.
+                    titulos = []
+                    try:
+                        titulos = page.eval_on_selector_all(
+                            "a[href*='/product-detail/'], a[href*='/item/']",
+                            "els => els.map(e => (e.innerText || '').trim())")
+                    except Exception:
+                        titulos = []
+                    plano = numero.upper().replace("-", "")
+                    if any(plano in t.upper().replace("-", "")
+                           for t in titulos if t):
+                        encontradas.append(nombre)
+                        continue
+                    # Amayama no usa /product-detail/: se mira el texto sin el
+                    # encabezado de la consulta.
+                    cuerpo = texto.replace(numero, " ")
+                    if plano in cuerpo.upper().replace("-", ""):
+                        encontradas.append(nombre)
+                if encontradas:
+                    salida[numero] = encontradas
+    except Exception:
+        return salida
+    return salida
+
+
 def corroborar(filas: list[Fila], marca: str, modelo: str | None,
                motor_busqueda: str = "google", perfil: str | None = "auto",
                visible: bool = False, espera: int = 180,
-               minimo: int = 1, progreso=None) -> list[Fila]:
+               minimo: int = 1, progreso=None,
+               chinas: bool = False) -> list[Fila]:
     """Confirma que el número pertenece a la pieza.
 
     No basta con que el número aparezca en algún sitio: se busca el número
@@ -473,6 +546,21 @@ def corroborar(filas: list[Fila], marca: str, modelo: str | None,
             if f.origen == ORIGEN_FREEWAI:
                 f.nota = f"{f.nota} · sin confirmar la pieza"
         time.sleep(0.3)
+
+    # Tiendas chinas: es donde nacen estos carros. Se consultan solo los que
+    # siguen sin corroborar, en una única sesión de navegador.
+    if chinas:
+        pendientes = [f for f in filas
+                      if f.numero and f.corroborado != "sí"]
+        mapa = corroborar_chinas([f.numero for f in pendientes],
+                                 visible=visible, perfil=perfil,
+                                 progreso=progreso)
+        for f in pendientes:
+            tiendas = mapa.get(f.numero)
+            if tiendas:
+                f.corroborado = "sí"
+                f.sitios_web = max(f.sitios_web, len(tiendas))
+                f.nota = f"{f.nota} · confirmado en {', '.join(tiendas)}"
     return filas
 
 
@@ -482,7 +570,8 @@ def construir(marca: str, modelo: str | None, anio: int | None,
               visible: bool = False, espera: int = 180,
               paginas: int = 1, progreso=None,
               corroborar_web: bool = True,
-              minimo_sitios: int = 1) -> list[Fila]:
+              minimo_sitios: int = 1,
+              chinas: bool = False) -> list[Fila]:
     """Arma la lista completa aplicando la cascada."""
     piezas = W.SISTEMA_PIEZAS.get(
         W.normalizar_sistema(sistema) or sistema, [sistema])
@@ -515,7 +604,8 @@ def construir(marca: str, modelo: str | None, anio: int | None,
         filas = corroborar(filas, marca, modelo,
                            motor_busqueda=motor_busqueda, perfil=perfil,
                            visible=visible, espera=espera,
-                           minimo=minimo_sitios, progreso=progreso)
+                           minimo=minimo_sitios, progreso=progreso,
+                           chinas=chinas)
     return filas
 
 
@@ -600,6 +690,8 @@ def main() -> int:
                     help="no confirmar en la web los números de Freewai")
     ap.add_argument("--minimo-sitios", type=int, default=1,
                     help="sitios web necesarios para dar un número por corroborado")
+    ap.add_argument("--chinas", action="store_true",
+                    help="confirmar también en tiendas chinas (Alibaba, Amayama)")
     ap.add_argument("--motor-busqueda", choices=["google", "ddg"],
                     default="google")
     ap.add_argument("--perfil", default="auto")
@@ -619,7 +711,8 @@ def main() -> int:
                       perfil=args.perfil, visible=args.visible,
                       espera=args.espera, progreso=progreso,
                       corroborar_web=not args.sin_corroborar,
-                      minimo_sitios=args.minimo_sitios)
+                      minimo_sitios=args.minimo_sitios,
+                      chinas=args.chinas)
 
     cuenta = {o: sum(1 for f in filas if f.origen == o)
               for o in (ORIGEN_FREEWAI, ORIGEN_WEB, ORIGEN_SIN)}

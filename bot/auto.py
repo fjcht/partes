@@ -68,7 +68,8 @@ def correr_sistema(marca: str, modelo: str | None, anio: int | None,
                    usar_ojos: bool = True, perfil: str | None = "auto",
                    visible: bool = False, espera: int = 180,
                    minimo_sitios: int = 1, log=None,
-                   anios_txt: str = "") -> tuple[list[cascada.Fila], Resumen]:
+                   anios_txt: str = "", chinas: bool = False
+                   ) -> tuple[list[cascada.Fila], Resumen]:
     """Corre la cascada completa para un sistema."""
     inicio = time.time()
     r = Resumen(sistema=sistema)
@@ -82,7 +83,8 @@ def correr_sistema(marca: str, modelo: str | None, anio: int | None,
             marca, modelo, anio, sistema, motor,
             usar_web=usar_web, perfil=perfil, visible=visible,
             espera=espera, progreso=progreso,
-            corroborar_web=usar_web, minimo_sitios=minimo_sitios)
+            corroborar_web=usar_web, minimo_sitios=minimo_sitios,
+            chinas=chinas)
     except Exception as exc:
         if log:
             log(f"    [aviso] {type(exc).__name__}: {str(exc)[:70]}")
@@ -300,6 +302,8 @@ def main() -> int:
     ap.add_argument("--visible", action="store_true")
     ap.add_argument("--espera", type=int, default=180)
     ap.add_argument("--minimo-sitios", type=int, default=1)
+    ap.add_argument("--chinas", action="store_true",
+                    help="confirmar también en tiendas chinas (Alibaba, Amayama)")
     ap.add_argument("--excel")
     args = ap.parse_args()
 
@@ -346,7 +350,7 @@ def main() -> int:
                     perfil=args.perfil, visible=args.visible,
                     espera=args.espera,
             minimo_sitios=args.minimo_sitios,
-            anios_txt=etiqueta,
+            anios_txt=etiqueta, chinas=args.chinas,
             log=lambda m: print(m, flush=True))
                 resultados[f"{motor} · {sistema}"] = filas
                 resumenes.append(r)
