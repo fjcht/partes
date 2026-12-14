@@ -3,3 +3,4 @@ __pycache__/
 bot/datos/chrome_perfil/
 bot/datos/*.log
 bot/datos/*.json
+partsbot/

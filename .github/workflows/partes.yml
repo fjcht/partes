@@ -102,10 +102,12 @@ jobs:
       - name: Commit del resultado
         if: always()
         continue-on-error: true
+        # Ojo: working-directory es bot/, así que las rutas van relativas a bot/
+        # y el repo se referencia con -C ..
         run: |
-          git config user.name "bot-partes"
-          git config user.email "bot@partes.local"
-          git add bot/Resultados/ || true
-          git commit -m "resultado ${{ matrix.motor }}" || echo "sin cambios"
-          git pull --rebase --autostash || true
-          git push || echo "sin permiso de push"
+          git -C .. config user.name "bot-partes"
+          git -C .. config user.email "bot@partes.local"
+          git -C .. add Resultados/ || true
+          git -C .. commit -m "resultado ${{ matrix.motor }}" || echo "sin cambios"
+          git -C .. pull --rebase --autostash || true
+          git -C .. push || echo "sin permiso de push"
