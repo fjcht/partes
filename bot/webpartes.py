@@ -469,6 +469,9 @@ def buscar(marca: str, modelo: str | None = None, anio: int | None = None,
                 resultados = _buscar_cacheado(consulta, cache, motor=motor,
                                               perfil=perfil, visible=visible,
                                               espera=espera)
+                if os.environ.get("BOT_DEBUG_WEB"):
+                    print(f"  [debug] consulta={consulta!r} "
+                          f"resultados={len(resultados)}", flush=True)
                 for r in resultados:
                     if r["url"] in vistos_url:
                         continue
