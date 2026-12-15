@@ -84,14 +84,19 @@ def main() -> int:
     except Exception as exc:
         print(f"  {type(exc).__name__}: {str(exc)[:90]}", flush=True)
 
-    print("\n== freewai.buscar ==", flush=True)
+    print("\n== freewai.productos_de_categoria (ruta real) ==", flush=True)
     try:
         import freewai
-        for motor in ("SQR477", "SQR473"):
-            prods = freewai.buscar(motor, paginas=1)
-            print(f"  {motor}: {len(prods)} productos", flush=True)
-            for p in prods[:2]:
-                print(f"    - {p.numero} | {p.nombre[:40]}", flush=True)
+        for motor in ("SQR477", "SQR473", "F4J15"):
+            url = freewai.MOTORES.get(motor)
+            try:
+                prods = freewai.productos_de_categoria(url, motor)
+                print(f"  {motor}: {len(prods)} productos", flush=True)
+                for p in prods[:2]:
+                    print(f"    - {p.numero} | {p.nombre[:40]}", flush=True)
+            except Exception as exc:
+                print(f"  {motor}: {type(exc).__name__}: {str(exc)[:70]}",
+                      flush=True)
     except Exception as exc:
         print(f"  {type(exc).__name__}: {str(exc)[:90]}", flush=True)
     return 0

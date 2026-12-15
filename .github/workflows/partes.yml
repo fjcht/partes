@@ -56,7 +56,9 @@ jobs:
     timeout-minutes: 350
     strategy:
       fail-fast: false
-      max-parallel: 14
+      # 14 jobs a la vez hacen que Google devuelva captcha desde las IPs de
+      # GitHub. Con 1 en paralelo Google responde; el coste es más tiempo.
+      max-parallel: 1
       matrix:
         motor: ${{ fromJSON(needs.preparar.outputs.motores) }}
     name: ${{ matrix.motor }}
