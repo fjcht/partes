@@ -71,6 +71,29 @@ def main() -> int:
             print(f"    - {it.numero} | {it.nombre[:40]}", flush=True)
     except Exception as exc:
         print(f"  {type(exc).__name__}: {str(exc)[:90]}", flush=True)
+
+    # Igual que auto.py: sin modelo y con el sistema completo.
+    print("\n== webpartes.buscar (sin modelo, sistema) ==", flush=True)
+    try:
+        import webpartes as W
+        items = W.buscar("CHERY", None, 2016, "distribucion",
+                         paginas=1, motor="google", perfil=None)
+        print(f"  numeros: {len(items)}", flush=True)
+        for it in items[:3]:
+            print(f"    - {it.numero} | {it.nombre[:40]}", flush=True)
+    except Exception as exc:
+        print(f"  {type(exc).__name__}: {str(exc)[:90]}", flush=True)
+
+    print("\n== freewai.buscar ==", flush=True)
+    try:
+        import freewai
+        for motor in ("SQR477", "SQR473"):
+            prods = freewai.buscar(motor, paginas=1)
+            print(f"  {motor}: {len(prods)} productos", flush=True)
+            for p in prods[:2]:
+                print(f"    - {p.numero} | {p.nombre[:40]}", flush=True)
+    except Exception as exc:
+        print(f"  {type(exc).__name__}: {str(exc)[:90]}", flush=True)
     return 0
 
 
