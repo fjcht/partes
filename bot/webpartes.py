@@ -504,10 +504,10 @@ def buscar(marca: str, modelo: str | None = None, anio: int | None = None,
                         bajo = _sin_acentos(texto)
                         con_marca = (_sin_acentos(marca) in bajo
                                      or bool(_modelos(texto, marca)))
-                        item = acumulado.get(num)
+                        item = acumulado.get(num.replace("-", "").replace(" ", ""))
                         if item is None:
-                            item = acumulado[num] = Numero(numero=num,
-                                                           sistema=sistema_norm)
+                            item = acumulado[num.replace("-", "").replace(" ", "")] = Numero(
+                                numero=num, sistema=sistema_norm)
                         item.veces += 1
                         item.con_marca = item.con_marca or con_marca
                         item.cruce = item.cruce or bool(OTRA_MARCA.search(texto))
@@ -564,6 +564,15 @@ def _nombre(item: Numero, piezas: list[str]) -> str:
         bajo = _sin_acentos(ctx)
         for pieza in piezas:
             if _sin_acentos(pieza) in bajo:
+                return traducir(pieza).capitalize()
+    # Los listados abrevian: «Correa S12 3701315 (4pk684)» no dice «correa de
+    # motor». Se acepta si aparece el sustantivo principal de la pieza y la
+    # marca ya está en el contexto, que es lo que exige el filtro final.
+    for ctx in item.contextos:
+        bajo = _sin_acentos(ctx)
+        for pieza in piezas:
+            cabeza = _sin_acentos(pieza).split()
+            if cabeza and len(cabeza[0]) >= 4 and cabeza[0] in bajo:
                 return traducir(pieza).capitalize()
     # Sin nombre en el texto pero publicado en varios sitios o leído por OCR:
     # se etiqueta con la pieza buscada, que es la que se estaba consultando.

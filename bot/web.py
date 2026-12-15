@@ -295,7 +295,8 @@ def extraer_numeros(texto: str, limite: int = 12) -> list[tuple[str, str]]:
     alto = texto.upper()
     for m in PATRON_NUMERO.finditer(alto):
         num = m.group(0).strip("-")
-        if num in vistos:
+        clave = num.replace("-", "").replace(" ", "")
+        if clave in vistos:
             continue
         letras = sum(c.isalpha() for c in num)
         digitos = sum(c.isdigit() for c in num)
@@ -305,7 +306,7 @@ def extraer_numeros(texto: str, limite: int = 12) -> list[tuple[str, str]]:
             continue
         if ANIO.match(num):
             continue
-        vistos.add(num)
+        vistos.add(clave)
         ini = max(0, m.start() - 70)
         fin = min(len(texto), m.end() + 70)
         salida.append((num, texto[ini:fin].strip()))
