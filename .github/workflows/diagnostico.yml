@@ -27,4 +27,6 @@ jobs:
           playwright install --with-deps chromium
 
       - name: Probar fuentes
+        env:
+          BOT_DEBUG_WEB: "1"
         run: python diagnostico.py

@@ -25,6 +25,7 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 import time
@@ -535,6 +536,13 @@ def buscar(marca: str, modelo: str | None = None, anio: int | None = None,
 
     # Un número sin nombre reconocible o sin la marca al lado es ruido,
     # salvo que los ojos lo hayan leído en una foto de la página buscada.
+    if os.environ.get("BOT_DEBUG_WEB"):
+        print(f"  [debug] candidatos antes del filtro: {len(acumulado)}",
+              flush=True)
+        for i in acumulado.values():
+            print(f"  [debug] {i.numero:16} nombre={i.nombre!r} "
+                  f"con_marca={i.con_marca} fuerza={i.fuerza} "
+                  f"veces={i.veces} ocr={i.visto_ocr}", flush=True)
     salida = [i for i in acumulado.values()
               if (i.nombre and i.con_marca) or i.fuerza >= 2 or i.visto_ocr]
     salida.sort(key=lambda i: (i.cruce, -i.fuerza, -i.veces, i.numero))
