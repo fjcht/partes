@@ -99,6 +99,22 @@ def main() -> int:
                       flush=True)
     except Exception as exc:
         print(f"  {type(exc).__name__}: {str(exc)[:90]}", flush=True)
+
+    # ¿Por qué 0 productos? Se mira la respuesta cruda de Freewai.
+    print("\n== freewai respuesta cruda ==", flush=True)
+    try:
+        import web as capa_web
+        import freewai
+        url = freewai.MOTORES["SQR473"]
+        html = capa_web._pedir(url, timeout=30)
+        print(f"  url: {url}", flush=True)
+        print(f"  bytes: {len(html)}", flush=True)
+        print(f"  enlaces producto: {len(freewai.PATRON_PRODUCTO.findall(html))}",
+              flush=True)
+        texto = capa_web._texto_plano(html)
+        print(f"  texto: {texto[:220]}", flush=True)
+    except Exception as exc:
+        print(f"  {type(exc).__name__}: {str(exc)[:90]}", flush=True)
     return 0
 
 
