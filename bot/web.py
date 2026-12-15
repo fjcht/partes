@@ -284,10 +284,16 @@ def buscar_ddg(consulta: str, limite: int = 10) -> list[dict]:
 
 
 def extraer_numeros(texto: str, limite: int = 12) -> list[tuple[str, str]]:
-    """Devuelve [(numero, contexto)] de un texto."""
+    """Devuelve [(numero, contexto)] de un texto.
+
+    El patrón solo reconoce mayúsculas, y los listados venezolanos publican el
+    número en minúscula («4pk684»). Por eso se busca sobre el texto en
+    mayúsculas y el contexto se recorta del original con los mismos índices.
+    """
     salida: list[tuple[str, str]] = []
     vistos: set[str] = set()
-    for m in PATRON_NUMERO.finditer(texto):
+    alto = texto.upper()
+    for m in PATRON_NUMERO.finditer(alto):
         num = m.group(0).strip("-")
         if num in vistos:
             continue
