@@ -21,5 +21,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Playwright
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+
       - name: Probar fuentes
         run: python diagnostico.py

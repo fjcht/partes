@@ -49,6 +49,28 @@ def main() -> int:
     print(f"Consulta de prueba: {consulta}\n", flush=True)
     for nombre, plantilla in OBJETIVOS.items():
         probar(nombre, plantilla, consulta)
+
+    # Lo que de verdad usa el bot: Playwright contra Google.
+    print("\n== google.buscar (Playwright) ==", flush=True)
+    try:
+        import google as motor_google
+        res = motor_google.buscar(consulta, limite=5, perfil=None)
+        print(f"  resultados: {len(res)}", flush=True)
+        for r in res[:3]:
+            print(f"    - {r.titulo[:50]} | {r.url[:45]}", flush=True)
+    except Exception as exc:
+        print(f"  {type(exc).__name__}: {str(exc)[:90]}", flush=True)
+
+    print("\n== webpartes.buscar ==", flush=True)
+    try:
+        import webpartes as W
+        items = W.buscar("CHERY", "X1", 2016, "correa de motor",
+                         paginas=1, motor="google", perfil=None)
+        print(f"  numeros: {len(items)}", flush=True)
+        for it in items[:3]:
+            print(f"    - {it.numero} | {it.nombre[:40]}", flush=True)
+    except Exception as exc:
+        print(f"  {type(exc).__name__}: {str(exc)[:90]}", flush=True)
     return 0
 
 
